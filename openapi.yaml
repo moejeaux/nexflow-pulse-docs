@@ -1,0 +1,815 @@
+openapi: 3.0.3
+info:
+  title: NexFlow Pulse API
+  description: |
+    Cloud scheduler for agents and APIs. Schedule HTTP calls with per-execution 
+    billing ($0.0015 USDC) and x402-ready payments.
+    
+    ## Authentication
+    
+    All endpoints (except `/health`) require authentication via API key:
+    
+    ```
+    Authorization: Bearer YOUR_API_KEY
+    ```
+    
+    or
+    
+    ```
+    X-API-Key: YOUR_API_KEY
+    ```
+    
+    ## x402 Payments
+    
+    Endpoints may return `402 Payment Required` if x402 mode is enabled.
+    See the x402 integration guide for details.
+  version: 1.0.0
+  contact:
+    name: NexFlow Support
+    email: support@nexflowapp.app
+    url: https://nexflowapp.app
+  license:
+    name: MIT
+    url: https://opensource.org/licenses/MIT
+
+servers:
+  - url: https://api.nexflowapp.app/v1/pulse
+    description: Production
+
+tags:
+  - name: Jobs
+    description: Job management operations
+  - name: Runs
+    description: Job execution history
+  - name: Billing
+    description: Billing and cost tracking
+  - name: Health
+    description: Health and status checks
+
+paths:
+  /jobs:
+    post:
+      summary: Create a scheduled job
+      description: Create a new HTTP job that executes on a schedule
+      operationId: createJob
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateJobRequest'
+            examples:
+              interval:
+                summary: Interval-based job
+                value:
+                  name: "Hourly health check"
+                  targetUrl: "https://api.example.com/health"
+                  method: "GET"
+                  scheduleType: "interval"
+                  intervalSeconds: 3600
+              cron:
+                summary: Cron-based job
+                value:
+                  name: "Daily report"
+                  targetUrl: "https://api.example.com/generate-report"
+                  method: "POST"
+                  scheduleType: "cron"
+                  cronExpression: "0 9 * * *"
+                  body:
+                    type: "daily"
+      responses:
+        '201':
+          description: Job created successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PulseJob'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '402':
+          $ref: '#/components/responses/PaymentRequired'
+        '429':
+          $ref: '#/components/responses/RateLimitExceeded'
+
+    get:
+      summary: List all jobs
+      description: Retrieve all jobs for the authenticated account
+      operationId: listJobs
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - name: status
+          in: query
+          schema:
+            $ref: '#/components/schemas/JobStatus'
+          description: Filter by job status
+        - name: scheduleType
+          in: query
+          schema:
+            $ref: '#/components/schemas/ScheduleType'
+          description: Filter by schedule type
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          description: Results per page
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+          description: Pagination offset
+      responses:
+        '200':
+          description: List of jobs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JobListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /jobs/{jobId}:
+    get:
+      summary: Get job details
+      description: Retrieve a specific job by ID
+      operationId: getJob
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: Job details
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PulseJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    patch:
+      summary: Update a job
+      description: Update a job's configuration
+      operationId: updateJob
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateJobRequest'
+      responses:
+        '200':
+          description: Job updated successfully
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PulseJob'
+        '400':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+    delete:
+      summary: Delete a job
+      description: Permanently delete a job
+      operationId: deleteJob
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: Job deleted
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    example: "Job deleted successfully"
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /jobs/{jobId}/runs:
+    get:
+      summary: List job executions
+      description: Retrieve execution history for a job
+      operationId: listJobRuns
+      tags: [Runs]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+        - name: offset
+          in: query
+          schema:
+            type: integer
+            minimum: 0
+            default: 0
+      responses:
+        '200':
+          description: List of job runs
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RunListResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /jobs/{jobId}/test-run:
+    post:
+      summary: Trigger test execution
+      description: |
+        Immediately execute the job without affecting its regular schedule.
+        Useful for testing and debugging.
+      operationId: testRunJob
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: Test run completed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TestRunResponse'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /jobs/{jobId}/reset-retries:
+    post:
+      summary: Reset job retries
+      description: |
+        Reset an errored job's retry count and reactivate it.
+        The job will be scheduled to run shortly after reset.
+      operationId: resetJobRetries
+      tags: [Jobs]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      parameters:
+        - $ref: '#/components/parameters/jobId'
+      responses:
+        '200':
+          description: Job retries reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PulseJob'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+
+  /billing:
+    get:
+      summary: Get billing statistics
+      description: Retrieve billing and usage statistics for the account
+      operationId: getBilling
+      tags: [Billing]
+      security:
+        - bearerAuth: []
+        - apiKeyAuth: []
+      responses:
+        '200':
+          description: Billing statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BillingStats'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+
+  /health:
+    get:
+      summary: Health check
+      description: Check API and worker health status (no authentication required)
+      operationId: healthCheck
+      tags: [Health]
+      responses:
+        '200':
+          description: System is healthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+        '503':
+          description: System is degraded or unhealthy
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      description: API key as Bearer token
+    apiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: API key in custom header
+
+  parameters:
+    jobId:
+      name: jobId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+      description: Unique job identifier
+
+  schemas:
+    CreateJobRequest:
+      type: object
+      required:
+        - targetUrl
+        - scheduleType
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          description: Human-readable job name
+          example: "Hourly health check"
+        targetUrl:
+          type: string
+          format: uri
+          description: URL to call when job executes
+          example: "https://api.example.com/webhook"
+        method:
+          $ref: '#/components/schemas/HttpMethod'
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          description: Custom HTTP headers
+          example:
+            X-Custom-Header: "value"
+        body:
+          description: Request body (for POST/PUT/PATCH)
+          example:
+            message: "Hello from Pulse!"
+        scheduleType:
+          $ref: '#/components/schemas/ScheduleType'
+        intervalSeconds:
+          type: integer
+          minimum: 1
+          description: Interval between executions (required if scheduleType is "interval")
+          example: 60
+        cronExpression:
+          type: string
+          description: Cron expression (required if scheduleType is "cron")
+          example: "0 */6 * * *"
+        maxRetries:
+          type: integer
+          minimum: 0
+          maximum: 10
+          default: 3
+          description: Maximum retry attempts on failure
+        retryBackoffSeconds:
+          type: integer
+          minimum: 1
+          default: 30
+          description: Base backoff time between retries (exponential)
+        timeoutMs:
+          type: integer
+          minimum: 1000
+          maximum: 60000
+          default: 10000
+          description: Request timeout in milliseconds
+
+    UpdateJobRequest:
+      type: object
+      properties:
+        name:
+          type: string
+          maxLength: 255
+        targetUrl:
+          type: string
+          format: uri
+        method:
+          $ref: '#/components/schemas/HttpMethod'
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        body: {}
+        scheduleType:
+          $ref: '#/components/schemas/ScheduleType'
+        intervalSeconds:
+          type: integer
+          minimum: 1
+        cronExpression:
+          type: string
+        status:
+          type: string
+          enum: [active, paused]
+        maxRetries:
+          type: integer
+          minimum: 0
+          maximum: 10
+        retryBackoffSeconds:
+          type: integer
+          minimum: 1
+        timeoutMs:
+          type: integer
+          minimum: 1000
+          maximum: 60000
+
+    PulseJob:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: Unique job identifier
+        ownerId:
+          type: string
+          description: Account that owns this job
+        name:
+          type: string
+          nullable: true
+          description: Job name
+        targetUrl:
+          type: string
+          format: uri
+          description: Target URL
+        method:
+          $ref: '#/components/schemas/HttpMethod'
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+          nullable: true
+        body:
+          nullable: true
+        scheduleType:
+          $ref: '#/components/schemas/ScheduleType'
+        intervalSeconds:
+          type: integer
+          nullable: true
+        cronExpression:
+          type: string
+          nullable: true
+        nextRunAt:
+          type: string
+          format: date-time
+          description: Next scheduled execution time
+        status:
+          $ref: '#/components/schemas/JobStatus'
+        maxRetries:
+          type: integer
+        retryBackoffSeconds:
+          type: integer
+        timeoutMs:
+          type: integer
+        currentRetryCount:
+          type: integer
+          description: Current retry attempt (0 if not retrying)
+        lastError:
+          type: string
+          nullable: true
+          description: Error message from last failed execution
+        lastRunAt:
+          type: string
+          format: date-time
+          nullable: true
+          description: Last execution timestamp
+        lastRunStatus:
+          $ref: '#/components/schemas/RunStatus'
+        billableExecutions:
+          type: integer
+          description: Total billable executions
+        estimatedCostUsdc:
+          type: number
+          format: float
+          description: Estimated total cost in USDC
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+
+    PulseJobRun:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        jobId:
+          type: string
+          format: uuid
+        startedAt:
+          type: string
+          format: date-time
+        finishedAt:
+          type: string
+          format: date-time
+          nullable: true
+        status:
+          $ref: '#/components/schemas/RunStatus'
+        httpStatus:
+          type: integer
+          nullable: true
+          description: HTTP response status code
+        errorMessage:
+          type: string
+          nullable: true
+        latencyMs:
+          type: integer
+          nullable: true
+          description: Request duration in milliseconds
+        responseBody:
+          type: string
+          nullable: true
+          description: Truncated response body (max 4KB)
+        retryAttempt:
+          type: integer
+          description: Which retry attempt this was (0 for first try)
+        createdAt:
+          type: string
+          format: date-time
+
+    JobListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PulseJob'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    RunListResponse:
+      type: object
+      properties:
+        data:
+          type: array
+          items:
+            $ref: '#/components/schemas/PulseJobRun'
+        pagination:
+          $ref: '#/components/schemas/Pagination'
+
+    TestRunResponse:
+      type: object
+      properties:
+        testRun:
+          type: boolean
+          example: true
+        jobId:
+          type: string
+          format: uuid
+        result:
+          type: object
+          properties:
+            status:
+              $ref: '#/components/schemas/RunStatus'
+            httpStatus:
+              type: integer
+              nullable: true
+            latencyMs:
+              type: integer
+            responseBody:
+              type: string
+              nullable: true
+            errorMessage:
+              type: string
+              nullable: true
+        executedAt:
+          type: string
+          format: date-time
+        note:
+          type: string
+          example: "Test run executed immediately. Regular schedule not affected."
+
+    BillingStats:
+      type: object
+      properties:
+        ownerId:
+          type: string
+        totalExecutions:
+          type: integer
+        totalCostUsdc:
+          type: number
+          format: float
+        jobCount:
+          type: integer
+        costPerExecution:
+          type: number
+          format: float
+          example: 0.0015
+        currency:
+          type: string
+          example: "USDC"
+
+    HealthStatus:
+      type: object
+      properties:
+        status:
+          type: string
+          enum: [ok, degraded, error]
+        timestamp:
+          type: string
+          format: date-time
+        database:
+          type: object
+          properties:
+            connected:
+              type: boolean
+        workers:
+          type: object
+          properties:
+            active:
+              type: integer
+            lastHeartbeat:
+              type: string
+              format: date-time
+              nullable: true
+        queue:
+          type: object
+          properties:
+            lagMs:
+              type: integer
+            activeJobs:
+              type: integer
+            pausedJobs:
+              type: integer
+            errorJobs:
+              type: integer
+
+    Pagination:
+      type: object
+      properties:
+        total:
+          type: integer
+        limit:
+          type: integer
+        offset:
+          type: integer
+        hasMore:
+          type: boolean
+
+    HttpMethod:
+      type: string
+      enum: [GET, POST, PUT, PATCH, DELETE]
+      default: POST
+
+    ScheduleType:
+      type: string
+      enum: [interval, cron]
+
+    JobStatus:
+      type: string
+      enum: [active, paused, error]
+
+    RunStatus:
+      type: string
+      enum: [success, failed, timeout]
+      nullable: true
+
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+            details:
+              type: object
+
+  responses:
+    Unauthorized:
+      description: Missing or invalid authentication
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: "UNAUTHORIZED"
+              message: "Invalid or missing API key"
+
+    NotFound:
+      description: Resource not found
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: "JOB_NOT_FOUND"
+              message: "Job not found"
+
+    ValidationError:
+      description: Invalid request data
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: "VALIDATION_ERROR"
+              message: "Invalid request data"
+              details:
+                targetUrl: "Must be a valid URL"
+
+    PaymentRequired:
+      description: Payment required (x402)
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              error:
+                type: object
+                properties:
+                  code:
+                    type: string
+                    example: "PAYMENT_REQUIRED"
+                  message:
+                    type: string
+              payment:
+                type: object
+                properties:
+                  version:
+                    type: string
+                    example: "x402-v1"
+                  network:
+                    type: string
+                    example: "base"
+                  recipient:
+                    type: string
+                  amount:
+                    type: string
+                  token:
+                    type: string
+                  tokenSymbol:
+                    type: string
+                  displayAmount:
+                    type: string
+                  expiresAt:
+                    type: string
+                    format: date-time
+
+    RateLimitExceeded:
+      description: Rate limit exceeded
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: "RATE_LIMIT_EXCEEDED"
+              message: "Maximum jobs per account reached"

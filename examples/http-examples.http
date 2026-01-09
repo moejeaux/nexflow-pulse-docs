@@ -1,0 +1,340 @@
+###############################################################################
+# NexFlow Pulse - HTTP Examples
+#
+# This file contains example HTTP requests for the NexFlow Pulse API.
+# You can use these with:
+#   - VS Code REST Client extension
+#   - JetBrains HTTP Client
+#   - curl (see comments below each request)
+#   - HTTPie
+#
+# Replace YOUR_API_KEY with your actual API key.
+###############################################################################
+
+@baseUrl = https://api.nexflowapp.app/v1/pulse
+@apiKey = YOUR_API_KEY
+
+
+###############################################################################
+# HEALTH CHECK
+# Check API status (no authentication required)
+###############################################################################
+
+### Health Check
+# curl https://api.nexflowapp.app/v1/pulse/health
+
+GET {{baseUrl}}/health
+
+
+###############################################################################
+# CREATE JOBS
+###############################################################################
+
+### Create an Interval Job (runs every 60 seconds)
+# curl -X POST https://api.nexflowapp.app/v1/pulse/jobs \
+#   -H "Content-Type: application/json" \
+#   -H "Authorization: Bearer YOUR_API_KEY" \
+#   -d '{"name":"Health Check","targetUrl":"https://httpbin.org/get","method":"GET","scheduleType":"interval","intervalSeconds":60}'
+
+POST {{baseUrl}}/jobs
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "name": "Health Check",
+  "targetUrl": "https://httpbin.org/get",
+  "method": "GET",
+  "scheduleType": "interval",
+  "intervalSeconds": 60,
+  "maxRetries": 3,
+  "timeoutMs": 10000
+}
+
+
+### Create a POST Job with Headers and Body
+# curl -X POST https://api.nexflowapp.app/v1/pulse/jobs \
+#   -H "Content-Type: application/json" \
+#   -H "Authorization: Bearer YOUR_API_KEY" \
+#   -d '{"name":"Webhook Notification","targetUrl":"https://httpbin.org/post","method":"POST","scheduleType":"interval","intervalSeconds":300,"headers":{"X-Webhook-Secret":"my-secret"},"body":{"event":"scheduled_ping","source":"nexflow"}}'
+
+POST {{baseUrl}}/jobs
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "name": "Webhook Notification",
+  "targetUrl": "https://httpbin.org/post",
+  "method": "POST",
+  "scheduleType": "interval",
+  "intervalSeconds": 300,
+  "headers": {
+    "X-Webhook-Secret": "my-secret",
+    "X-Custom-Header": "custom-value"
+  },
+  "body": {
+    "event": "scheduled_ping",
+    "source": "nexflow",
+    "timestamp": "{{$timestamp}}"
+  },
+  "maxRetries": 5,
+  "retryBackoffSeconds": 60,
+  "timeoutMs": 15000
+}
+
+
+### Create a Cron Job (runs daily at 9 AM UTC)
+# curl -X POST https://api.nexflowapp.app/v1/pulse/jobs \
+#   -H "Content-Type: application/json" \
+#   -H "Authorization: Bearer YOUR_API_KEY" \
+#   -d '{"name":"Daily Report","targetUrl":"https://api.example.com/generate-report","method":"POST","scheduleType":"cron","cronExpression":"0 9 * * *","body":{"type":"daily"}}'
+
+POST {{baseUrl}}/jobs
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "name": "Daily Report Generator",
+  "targetUrl": "https://httpbin.org/post",
+  "method": "POST",
+  "scheduleType": "cron",
+  "cronExpression": "0 9 * * *",
+  "body": {
+    "reportType": "daily",
+    "format": "pdf"
+  }
+}
+
+
+### Create a High-Frequency Job (every 10 seconds)
+# Note: High-frequency jobs will incur more charges
+
+POST {{baseUrl}}/jobs
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "name": "Real-time Monitor",
+  "targetUrl": "https://httpbin.org/get",
+  "method": "GET",
+  "scheduleType": "interval",
+  "intervalSeconds": 10,
+  "timeoutMs": 5000
+}
+
+
+###############################################################################
+# LIST JOBS
+###############################################################################
+
+### List All Jobs
+# curl https://api.nexflowapp.app/v1/pulse/jobs \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+GET {{baseUrl}}/jobs
+Authorization: Bearer {{apiKey}}
+
+
+### List Active Jobs Only
+# curl "https://api.nexflowapp.app/v1/pulse/jobs?status=active" \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+GET {{baseUrl}}/jobs?status=active
+Authorization: Bearer {{apiKey}}
+
+
+### List Jobs with Pagination
+# curl "https://api.nexflowapp.app/v1/pulse/jobs?limit=10&offset=0" \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+GET {{baseUrl}}/jobs?limit=10&offset=0
+Authorization: Bearer {{apiKey}}
+
+
+### List Errored Jobs
+# curl "https://api.nexflowapp.app/v1/pulse/jobs?status=error" \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+GET {{baseUrl}}/jobs?status=error
+Authorization: Bearer {{apiKey}}
+
+
+###############################################################################
+# GET SINGLE JOB
+# Replace {jobId} with an actual job ID
+###############################################################################
+
+@jobId = 550e8400-e29b-41d4-a716-446655440000
+
+### Get Job Details
+# curl https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+GET {{baseUrl}}/jobs/{{jobId}}
+Authorization: Bearer {{apiKey}}
+
+
+###############################################################################
+# UPDATE JOB
+###############################################################################
+
+### Pause a Job
+# curl -X PATCH https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID \
+#   -H "Content-Type: application/json" \
+#   -H "Authorization: Bearer YOUR_API_KEY" \
+#   -d '{"status":"paused"}'
+
+PATCH {{baseUrl}}/jobs/{{jobId}}
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "status": "paused"
+}
+
+
+### Resume a Job
+# curl -X PATCH https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID \
+#   -H "Content-Type: application/json" \
+#   -H "Authorization: Bearer YOUR_API_KEY" \
+#   -d '{"status":"active"}'
+
+PATCH {{baseUrl}}/jobs/{{jobId}}
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "status": "active"
+}
+
+
+### Update Job Schedule
+# curl -X PATCH https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID \
+#   -H "Content-Type: application/json" \
+#   -H "Authorization: Bearer YOUR_API_KEY" \
+#   -d '{"intervalSeconds":120}'
+
+PATCH {{baseUrl}}/jobs/{{jobId}}
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "intervalSeconds": 120,
+  "maxRetries": 5
+}
+
+
+### Update Job Name and Target
+# curl -X PATCH https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID \
+#   -H "Content-Type: application/json" \
+#   -H "Authorization: Bearer YOUR_API_KEY" \
+#   -d '{"name":"Updated Job Name","targetUrl":"https://new-endpoint.example.com/webhook"}'
+
+PATCH {{baseUrl}}/jobs/{{jobId}}
+Content-Type: application/json
+Authorization: Bearer {{apiKey}}
+
+{
+  "name": "Updated Job Name",
+  "targetUrl": "https://httpbin.org/anything"
+}
+
+
+###############################################################################
+# DELETE JOB
+###############################################################################
+
+### Delete a Job
+# curl -X DELETE https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+DELETE {{baseUrl}}/jobs/{{jobId}}
+Authorization: Bearer {{apiKey}}
+
+
+###############################################################################
+# JOB RUNS (Execution History)
+###############################################################################
+
+### List Recent Job Runs
+# curl https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID/runs \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+GET {{baseUrl}}/jobs/{{jobId}}/runs
+Authorization: Bearer {{apiKey}}
+
+
+### List Runs with Pagination
+# curl "https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID/runs?limit=50&offset=0" \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+GET {{baseUrl}}/jobs/{{jobId}}/runs?limit=50&offset=0
+Authorization: Bearer {{apiKey}}
+
+
+###############################################################################
+# TEST RUN
+###############################################################################
+
+### Trigger Immediate Test Execution
+# curl -X POST https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID/test-run \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+POST {{baseUrl}}/jobs/{{jobId}}/test-run
+Authorization: Bearer {{apiKey}}
+
+
+###############################################################################
+# RESET RETRIES
+# Resume an errored job by resetting its retry count
+###############################################################################
+
+### Reset Job Retries
+# curl -X POST https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID/reset-retries \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+POST {{baseUrl}}/jobs/{{jobId}}/reset-retries
+Authorization: Bearer {{apiKey}}
+
+
+###############################################################################
+# BILLING
+###############################################################################
+
+### Get Billing Statistics
+# curl https://api.nexflowapp.app/v1/pulse/billing \
+#   -H "Authorization: Bearer YOUR_API_KEY"
+
+GET {{baseUrl}}/billing
+Authorization: Bearer {{apiKey}}
+
+
+###############################################################################
+# HTTPie Examples (alternative to curl)
+###############################################################################
+#
+# # Health check
+# http GET https://api.nexflowapp.app/v1/pulse/health
+#
+# # Create job
+# http POST https://api.nexflowapp.app/v1/pulse/jobs \
+#   Authorization:"Bearer YOUR_API_KEY" \
+#   name="My Job" \
+#   targetUrl="https://httpbin.org/post" \
+#   method="POST" \
+#   scheduleType="interval" \
+#   intervalSeconds:=60
+#
+# # List jobs
+# http GET https://api.nexflowapp.app/v1/pulse/jobs \
+#   Authorization:"Bearer YOUR_API_KEY"
+#
+# # Get job
+# http GET https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID \
+#   Authorization:"Bearer YOUR_API_KEY"
+#
+# # Pause job
+# http PATCH https://api.nexflowapp.app/v1/pulse/jobs/JOB_ID \
+#   Authorization:"Bearer YOUR_API_KEY" \
+#   status="paused"
+#
+###############################################################################
