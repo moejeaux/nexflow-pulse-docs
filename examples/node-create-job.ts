@@ -128,13 +128,13 @@ class PulseClient {
     });
 
     if (!response.ok) {
-      const error = await response.json().catch(() => ({}));
+      const error = (await response.json().catch(() => ({}))) as any;
       throw new Error(
         `API Error ${response.status}: ${error.error?.message || response.statusText}`
       );
     }
 
-    return response.json();
+    return (await response.json()) as T;
   }
 
   /**
